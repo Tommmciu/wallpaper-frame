@@ -20,12 +20,59 @@ Item {
   // the rounding radius to mask the wallpaper between the rounded window
   // corner and the screen edge, so we double it back.
   readonly property int gap: Style.gapsOut * 2
-  readonly property int radius: settings.radius !== undefined && settings.radius !== "auto"
-    && isFinite(Number(settings.radius))
-    ? Math.max(0, Math.round(Number(settings.radius)))
-    : rounding + (settings.includeGaps !== false ? gap : 0)
-  readonly property color frameColor: settings.color && settings.color !== "bar"
-    ? settings.color : Color.bar.background
+
+  // Theme-driven configuration (from shell.toml [wallpaper-frame] section)
+  // with fallbacks: theme → shell.json plugin config → hardcoded defaults
+  function themeValue(key, fallback) {
+    var v = Color.shellValues["wallpaper-frame." + key]
+    return (typeof v === "string" && v.length > 0) ? v : fallback
+  }
+  function themeBool(key, fallback) {
+    var v = themeValue(key, "")
+    if (v === "") return fallback
+    return v === "true" || v === "1" || v === "yes"
+  }
+  function themeNumber(key, fallback) {
+    var v = themeValue(key, "")
+    if (v === "") return fallback
+    var n = Number(v)
+    return isFinite(n) ? n : fallback
+  }
+  function themeColor(key, fallback) {
+    var v = themeValue(key, "")
+    if (v === "") return fallback
+    // Support hex, named colors, or shell.toml role references
+    var c = Geometry.canonicalColor(v, 1)
+    return (typeof c === "string" && c !== v && v.charAt(0) !== "#") ? fallback : c
+  }
+
+  // Include gaps in radius calculation: theme → plugin config → true
+  readonly property bool includeGapsEffective: themeBool("include-gaps", settings.includeGaps !== false)
+
+  // Radius: theme → plugin config ("auto" = Hyprland rounding + gaps) → auto
+  readonly property int radius: (function() {
+    var r = themeValue("radius", settings.radius)
+    if (r === undefined || r === "auto") return rounding + (includeGapsEffective ? gap : 0)
+    var n = Number(r)
+    return isFinite(n) ? Math.max(0, Math.round(n)) : rounding + (includeGapsEffective ? gap : 0)
+  })()
+
+  // Corner color: theme → plugin config ("bar" = Color.bar.background) → bar background
+  readonly property color frameColor: (function() {
+    var c = themeValue("color", settings.color)
+    if (c === undefined || c === "bar") return Color.bar.background
+    var parsed = Geometry.canonicalColor(c, 1)
+    return (typeof parsed === "string" && parsed !== c && c.charAt(0) !== "#") ? Color.bar.background : parsed
+  })()
+
+  // Glassy alpha: theme → 0.35 (matches bar's glassBackground)
+  readonly property real glassyAlpha: themeNumber("glassy-alpha", 0.35)
+
+  // Glassy bar uses semi-transparent background. Match that for corners.
+  readonly property color glassFrameColor: Qt.rgba(frameColor.r, frameColor.g, frameColor.b, Math.min(frameColor.a, glassyAlpha))
+
+  // Use solid color for opaque, semi-transparent for glassy
+  readonly property color effectiveFrameColor: barLook === "glassy" ? glassFrameColor : frameColor
 
   // Third-party shell.bar exposes position/size/visibility, but not live
   // transparency. shell.barConfig is a snapshot, so watch the source file
@@ -47,15 +94,36 @@ Item {
        : "opaque")
   readonly property bool barHidden: !!(shell && shell.bar && shell.bar.barHidden)
   readonly property string barPosition: shell && shell.bar ? shell.bar.position : (configuredBar.position || "top")
-  // Only show the rounded corner masks when the bar is a solid opaque strip.
-  // Hidden when the bar is glassy (translucent over a blurred background — the
-  // masks would collide with the bar edge) or none (invisible, nothing to
-  // follow). keep hideWhenTransparent for explicit opt-out of the none case.
+  // Follow bar position: theme → plugin config → true
+  readonly property bool followBarEffective: themeBool("follow-bar", settings.followBar !== false)
+
+  // Hide when bar hidden: theme → plugin config → false
+  readonly property bool hideWhenBarHiddenEffective: themeBool("hide-when-bar-hidden", settings.hideWhenBarHidden === true)
+
+  // Show rounded corners for opaque and glassy bars (solid or frosted).
+  // Hide only when bar is fully transparent (none) or explicitly disabled.
+  // When followBar is enabled, only show corners on the bar's edge.
   readonly property bool frameHidden: settings.enabled === false
-    || barLook !== "opaque"
-    || (settings.hideWhenBarHidden === true && barHidden)
-  readonly property var corners: Array.isArray(settings.corners)
-    ? settings.corners : ["top-left", "top-right", "bottom-left", "bottom-right"]
+    || barLook === "none"
+    || (hideWhenBarHiddenEffective && barHidden)
+
+  // Determine which corners to show based on bar position when following bar.
+  // If followBar is disabled or corners explicitly configured, use settings.
+  // Corners from theme (comma-separated, or "auto") → plugin config → auto by bar position
+  readonly property var effectiveCorners: (function() {
+    var themeCorners = themeValue("corners", "")
+    if (themeCorners && themeCorners !== "auto") {
+      return themeCorners.split(",").map(function(c) { return c.trim() })
+    }
+    if (followBarEffective && !Array.isArray(settings.corners)) {
+      return (root.barPosition === "top" ? ["top-left", "top-right"]
+          : root.barPosition === "bottom" ? ["bottom-left", "bottom-right"]
+          : root.barPosition === "left" ? ["top-left", "bottom-left"]
+          : root.barPosition === "right" ? ["top-right", "bottom-right"]
+          : ["top-left", "top-right", "bottom-left", "bottom-right"])
+    }
+    return Array.isArray(settings.corners) ? settings.corners : ["top-left", "top-right", "bottom-left", "bottom-right"]
+  })()
 
   function loadConfig(raw) {
     try {
@@ -117,9 +185,13 @@ Item {
         hidden: root.frameHidden,
         barPosition: root.barPosition,
         barHidden: root.barHidden,
-        followBar: root.settings.followBar !== false,
-        corners: root.corners,
+        followBar: root.followBarEffective,
+        hideWhenBarHidden: root.hideWhenBarHiddenEffective,
+        includeGaps: root.includeGapsEffective,
+        corners: root.effectiveCorners,
         color: String(root.frameColor),
+        effectiveColor: String(root.effectiveFrameColor),
+        glassyAlpha: root.glassyAlpha,
         radius: root.radius
       })
     }
@@ -133,10 +205,10 @@ Item {
       required property var modelData
 
       property int cornerRadius: root.radius
-      property color cornerColor: root.frameColor
+      property color cornerColor: root.effectiveFrameColor
 
       screen: modelData
-      visible: !root.frameHidden && root.radius > 0 && !remapGuard.remapping
+      visible: !root.frameHidden && root.radius > 0 && !remapping
       color: "transparent"
       anchors { top: true; bottom: true; left: true; right: true }
       // Normal respects the bar's reserved edge without reserving space itself.
@@ -148,10 +220,7 @@ Item {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       mask: Region {}
 
-      ScreenMoveRemap {
-        id: remapGuard
-        window: panel
-      }
+      readonly property bool remapping: false
 
       Repeater {
         model: 4
@@ -161,7 +230,7 @@ Item {
           readonly property bool isRight: index % 2 === 1
           readonly property bool isBottom: index >= 2
           readonly property string cornerName: (isBottom ? "bottom-" : "top-") + (isRight ? "right" : "left")
-          visible: root.corners.indexOf(cornerName) !== -1
+          visible: root.effectiveCorners.indexOf(cornerName) !== -1
           width: panel.cornerRadius
           height: panel.cornerRadius
           x: isRight ? panel.width - panel.cornerRadius : 0
