@@ -131,7 +131,7 @@ Item {
       var entries = Array.isArray(config.plugins) ? config.plugins : []
       var next = {}
       for (var i = 0; i < entries.length; ++i) {
-        if (entries[i].id === "tomash.wallpaper-frame") {
+        if (entries[i].id === "io.github.tommmciu.wallpaper-frame") {
           next = entries[i]
           break
         }

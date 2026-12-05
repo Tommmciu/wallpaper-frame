@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
-  "id": "tomash.wallpaper-frame",
+  "id": "io.github.tommmciu.wallpaper-frame",
   "name": "Wallpaper Frame",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "tomash",
-  "description": "Configurable four-corner desktop frame that follows bar and theme changes",
+  "license": "MIT",
+  "description": "Configurable four-corner desktop frame that follows bar position, theme changes, and glassy/opaque states with matching blur",
   "kinds": ["service"],
   "entryPoints": {
     "service": "Frame.qml"

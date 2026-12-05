@@ -1,67 +1,117 @@
 # Wallpaper Frame
 
-Rounds all four desktop corners on every monitor. Configure its entry in
-`~/.config/omarchy/shell.json`; saving applies changes without a shell restart.
+Rounds all four desktop corners on every monitor. Configure via `~/.config/omarchy/shell.json` or theme `shell.toml`; changes apply live without a shell restart.
+
+## Install
+
+```bash
+omarchy plugin install io.github.tommmciu.wallpaper-frame
+```
+
+Or manually:
+
+```bash
+git clone https://github.com/Tommmciu/tomash.wallpaper-frame.git ~/.config/omarchy/plugins/io.github.tommmciu.wallpaper-frame
+omarchy-shell shell reloadPlugins
+```
+
+## Configuration
+
+### Via `shell.json` (machine-specific)
 
 ```json
 {
-  "id": "tomash.wallpaper-frame",
+  "id": "io.github.tomash.wallpaper-frame",
   "radius": "auto",
   "includeGaps": true,
   "color": "bar",
   "corners": ["top-left", "top-right", "bottom-left", "bottom-right"],
   "followBar": true,
-  "hideWhenTransparent": true,
   "hideWhenBarHidden": false
 }
 ```
 
-The bar cycles through three background states (via `omarchy bar background cycle`):
+### Via `~/.config/omarchy/shell.toml` (theme-driven, live reload, survives theme switches)
 
-| Bar state | What it looks like | Frame behavior |
-| --- | --- | --- |
-| `opaque` | Solid bar fill | Frame shown — rounded corner masks round the desktop inside the bar's reserved edge. |
-| `glassy` | See-through, background blurred behind | Frame hidden — the bar is translucent, so masks would collide with its edge. |
-| `none` (a.k.a. transparent) | Fully invisible bar | Frame hidden — nothing to follow. |
+```toml
+[wallpaper-frame]
+glassy-alpha = 0.35   # Alpha for glassy corners (matches bar)
+color = "bar"         # "bar" or hex color
+radius = "auto"       # "auto" or pixel number
+include-gaps = true
+corners = "auto"      # comma-separated or "auto" for bar edge
+follow-bar = true
+hide-when-bar-hidden = false
+```
 
-The frame is shown only when the bar is `opaque`. The old `hideWhenTransparent`
-setting is subsumed by this: whenever the bar is not solid (`glassy` or
-`none`), the frame stays out of the way.
+### Settings
 
-| Setting | Values / effect |
-| --- | --- |
-| `radius` | `"auto"` follows Hyprland rounding; a number such as `20` sets the final radius in logical pixels. `0` hides the frame. |
-| `includeGaps` | With auto radius, add the outer window gap. Default `true`. |
-| `color` | `"bar"` follows the bar's theme background; a hex color such as `"#000000"` overrides it. |
-| `corners` | Keep the corner names you want; `[]` hides all corners. |
-| `followBar` | `true` rounds the desktop area inside the bar's reserved edge, following bar moves, resizing and hiding. `false` uses the physical screen edges instead. |
-| `hideWhenTransparent` | Kept for compatibility; the frame now hides whenever the bar is not `opaque` (`glassy` or `none`), regardless of this value. Set `false` has no effect. |
-| `hideWhenBarHidden` | `true` hides the frame with the bar; `false` keeps the desktop frame. |
+| Setting | Values / Effect |
+|---------|-----------------|
+| `radius` / `radius` | `"auto"` follows Hyprland rounding; a number sets final radius in px. `0` hides frame. |
+| `includeGaps` / `include-gaps` | With auto radius, add outer window gap. Default `true`. |
+| `color` / `color` | `"bar"` follows theme bar background; hex color overrides. |
+| `corners` / `corners` | Keep corner names; `[]` hides all. `"auto"` follows bar position. |
+| `followBar` / `follow-bar` | `true` rounds desktop inside bar's reserved edge. `false` = physical screen edges. |
+| `hideWhenBarHidden` / `hide-when-bar-hidden` | `true` hides frame with bar; `false` keeps desktop frame. |
+| `glassy-alpha` | Alpha for glassy corners (default `0.35`, matches bar's `glassBackground`). |
 
-The frame stays above the wallpaper and below application windows and the bar.
-It does not intercept clicks or reserve screen space. With `followBar: false`,
-the bar may cover masks on its own edge, since it is above the frame.
+### Bar States & Frame Behavior
 
-Theme colors and Hyprland gaps/rounding update live. A direct file watcher reads
-bar state and frame settings after menu-bar gestures, CLI changes and
-manual edits, avoiding the shell API's potentially stale bar-config snapshot.
-The current shell API does not expose the bar's delayed visual transparency
-transition, so synchronization follows the saved setting rather than its exact
-animation frame.
+| Bar state | Frame behavior |
+|-----------|----------------|
+| `opaque` | Solid corners shown |
+| `glassy` | Semi-transparent corners **with matching Hyprland blur** |
+| `none` | Hidden (no bar to frame) |
 
-Diagnostics:
+## Diagnostics
 
 ```sh
 omarchy-shell wallpaper-frame status
 omarchy-shell wallpaper-frame refresh
 ```
 
-`status` reports `barLook` (`opaque`, `glassy`, or `none`) plus `transparent`
-and `glassy` booleans, so you can verify which state the plugin sees.
+`status` reports `barLook` (`opaque`, `glassy`, `none`), `effectiveColor`, `glassyAlpha`, `radius`, and `effectiveCorners`.
 
-```json
-{"barLook":"opaque","transparent":false,"glassy":false,...}
+## Theme Integration
+
+All visual tokens read from `Color.shellValues["wallpaper-frame.*"]` with fallback chain:
+
+```
+Theme shell.toml → ~/.config/omarchy/shell.toml → shell.json plugin config → hardcoded defaults
 ```
 
-After editing plugin QML code, use `omarchy restart shell` if Quickshell keeps a
-cached component. Ordinary configuration changes do not require a restart.
+Changes to `~/.config/omarchy/shell.toml` apply **live** (watched). Theme switches preserve your overrides.
+
+## Hyprland Blur (for glassy)
+
+Add to `~/.config/hypr/looknfeel.lua`:
+
+```lua
+hl.layer_rule({
+  match = { namespace = "^omarchy-wallpaper-frame$" },
+  blur = true,
+  ignore_alpha = 0.3,
+})
+```
+
+Then `hyprctl reload`.
+
+## Removal
+
+```bash
+omarchy plugin remove io.github.tommmciu.wallpaper-frame
+```
+
+Or manually:
+
+```bash
+rm -rf ~/.config/omarchy/plugins/io.github.tommmciu.wallpaper-frame
+omarchy-shell shell reloadPlugins
+```
+
+Remove the Hyprland layer rule if added.
+
+## License
+
+MIT
