@@ -24,7 +24,7 @@ Item {
   // Theme-driven configuration (from shell.toml [wallpaper-frame] section)
   // with fallbacks: theme → shell.json plugin config → hardcoded defaults
   function themeValue(key, fallback) {
-    var v = Color.shellValues["wallpaper-frame." + key]
+    var v = Commons.Color.shellValues["wallpaper-frame." + key]
     return (typeof v === "string" && v.length > 0) ? v : fallback
   }
   function themeBool(key, fallback) {
@@ -57,12 +57,12 @@ Item {
     return isFinite(n) ? Math.max(0, Math.round(n)) : rounding + (includeGapsEffective ? gap : 0)
   })()
 
-  // Corner color: theme → plugin config ("bar" = Color.bar.background) → bar background
+  // Corner color: theme → plugin config ("bar" = Commons.Color.bar.background) → bar background
   readonly property color frameColor: (function() {
     var c = themeValue("color", settings.color)
-    if (c === undefined || c === "bar") return Color.bar.background
+    if (c === undefined || c === "bar") return Commons.Color.bar.background
     var parsed = Geometry.canonicalColor(c, 1)
-    return (typeof parsed === "string" && parsed !== c && c.charAt(0) !== "#") ? Color.bar.background : parsed
+    return (typeof parsed === "string" && parsed !== c && c.charAt(0) !== "#") ? Commons.Color.bar.background : parsed
   })()
 
   // Glassy alpha: theme → 0.35 (matches bar's glassBackground)
